@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CodeAlpha - Language Translation Tool</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <main class="shell">
+    <section class="hero">
+      <span class="eyebrow">CodeAlpha Task 1</span>
+      <h1>Language Translation Tool</h1>
+      <p>Translate text instantly with a clean UI, language selectors, one-click copy, and spoken output.</p>
+    </section>
+
+    <section class="card">
+      <form method="POST" class="translator-form" id="translatorForm" action="/translate">
+        <div class="row selectors">
+          <label>
+            <span>Source Language</span>
+            <select name="source_lang" id="sourceLang">
+              {% for code, label in languages.items() %}
+                <option value="{{ code }}" {% if form.source_lang == code %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </label>
+
+          <button type="button" class="swap-btn" id="swapBtn">Swap</button>
+
+          <label>
+            <span>Target Language</span>
+            <select name="target_lang" id="targetLang">
+              {% for code, label in languages.items() %}
+                {% if code != 'auto' %}
+                <option value="{{ code }}" {% if form.target_lang == code %}selected{% endif %}>{{ label }}</option>
+                {% endif %}
+              {% endfor %}
+            </select>
+          </label>
+        </div>
+
+        <div class="grid">
+          <label>
+            <span>Input Text</span>
+            <textarea name="input_text" id="inputText" rows="10" placeholder="Type the text you want to translate...">{{ form.input_text }}</textarea>
+          </label>
+
+          <div class="output-panel">
+            <div class="output-head">
+              <span>Translated Output</span>
+              <div class="output-actions">
+                <button type="button" id="copyBtn">Copy</button>
+                <button type="button" id="speakBtn">Speak</button>
+                <button type="button" id="stopBtn">Stop</button>
+              </div>
+            </div>
+            <textarea id="translatedOutput" rows="10" readonly placeholder="Your translation will appear here...">{{ translated_text }}</textarea>
+            <p class="helper-text">Click <strong>Translate</strong> and the result will speak immediately through your speaker.</p>
+          </div>
+        </div>
+
+        <div class="alert error" id="errorBox" {% if not error %}style="display:none"{% endif %}>{{ error }}</div>
+
+        <button class="primary-btn" type="submit" id="translateBtn">Translate</button>
+      </form>
+    </section>
+  </main>
+
+  <script>
+    const swapBtn = document.getElementById('swapBtn');
+    const copyBtn = document.getElementById('copyBtn');
+    const speakBtn = document.getElementById('speakBtn');
+    const stopBtn = document.getElementById('stopBtn');
+    const source = document.getElementById('sourceLang');
+    const target = document.getElementById('targetLang');
+    const input = document.getElementById('inputText');
+    const output = document.getElementById('translatedOutput');
+    const translatorForm = document.getElementById('translatorForm');
+    const translateBtn = document.getElementById('translateBtn');
+    const errorBox = document.getElementById('errorBox');
+
+    const speechLangMap = {
+      'en': 'en-US',
+      'hi': 'hi-IN',
+      'fr': 'fr-FR',
+      'de': 'de-DE',
+      'es': 'es-ES',
+      'it': 'it-IT',
+      'pt': 'pt-PT',
+      'ja': 'ja-JP',
+      'ko': 'ko-KR',
+      'ru': 'ru-RU',
+      'ar': 'ar-SA',
+      'zh-CN': 'zh-CN'
+    };
+
+    function setError(message = '') {
+      if (!message) {
+        errorBox.style.display = 'none';
+        errorBox.textContent = '';
+        return;
+      }
+      errorBox.style.display = 'block';
+      errorBox.textContent = message;
+    }
+
+    function speakTranslatedText() {
+      if (!output.value.trim()) return;
+      if (!('speechSynthesis' in window)) {
+        setError('Speech synthesis is not supported in this browser.');
+        return;
+      }
+
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(output.value);
+      utterance.lang = speechLangMap[target.value] || 'en-US';
+      utterance.rate = 0.95;
+      utterance.pitch = 1;
+      window.speechSynthesis.speak(utterance);
+    }
+
+    swapBtn.addEventListener('click', () => {
+      if (source.value === 'auto') return;
+      const current = source.value;
+      source.value = target.value;
+      target.value = current;
+    });
+
+    copyBtn.addEventListener('click', async () => {
+      if (!output.value.trim()) return;
+      await navigator.clipboard.writeText(output.value);
+      copyBtn.textContent = 'Copied';
+      setTimeout(() => copyBtn.textContent = 'Copy', 1200);
+    });
+
+    speakBtn.addEventListener('click', () => {
+      speakTranslatedText();
+    });
+
+    stopBtn.addEventListener('click', () => {
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    });
+
+    translatorForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      setError('');
+
+      const payload = {
+        source_lang: source.value,
+        target_lang: target.value,
+        input_text: input.value
+      };
+
+      translateBtn.disabled = true;
+      translateBtn.textContent = 'Translating...';
+
+      try {
+        const response = await fetch('/translate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+
+        const data = await response.json();
+        if (!response.ok || !data.ok) {
+          setError(data.error || 'Translation failed.');
+          return;
+        }
+
+        output.value = data.translated_text;
+        speakTranslatedText();
+      } catch (error) {
+        setError('Could not reach the translator service.');
+      } finally {
+        translateBtn.disabled = false;
+        translateBtn.textContent = 'Translate';
+      }
+    });
+  </script>
+</body>
+</html>
